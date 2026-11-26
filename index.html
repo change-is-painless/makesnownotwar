@@ -162,9 +162,10 @@ const CPU = 1;                 // the computer plays the blue soldier
 const BALL_R = 13;
 const HITS_TO_WIN = 5;
 const MAX_SNOWMEN = 5;
-const SNOW_MIN = 0.6, SNOW_MAX = 2.0;   // limits of a snowman's scale
+const SNOW_MIN = 1.1, SNOW_MAX = 2.6;   // limits of a snowman's scale
 const SNOW_HALF = 72;          // half width incl. arms at scale 1
 const SNOW_FADE = 0.8;         // seconds to appear or disappear
+const SNOW_SOLID = 0.2;        // visibility from which a snowman blocks snowballs
 const RELOAD = 1.3;            // seconds, "both at once" mode
 const HEAD_R = 36;
 const HEAD_Y = GROUND - 158;
@@ -335,11 +336,20 @@ function snowmanParts(s) {
   return parts;
 }
 
+/** Everything a snowball can bump into: the snow itself plus hat and arms. */
+function snowmanHitbox(s) {
+  const k = s.size * s.grow;
+  const at = (x, y, r) => ({ x: s.x + x * k, y: GROUND - y * k, r: r * k });
+  const extras = [at(-45, 122, 11), at(-61, 139, 11), at(45, 119, 11), at(61, 133, 11)];
+  if (s.hp > 1) extras.push(at(0, 173, 19), at(0, 191, 9));
+  return snowmanParts(s).concat(extras);
+}
+
 function spawnSnowman(instant = false) {
   if (game.snowmen.length >= MAX_SNOWMEN) return;
   for (let attempt = 0; attempt < 30; attempt++) {
-    const min = rand(SNOW_MIN, 1.1);
-    const max = Math.min(SNOW_MAX, min + rand(0.3, 0.9));
+    const min = rand(SNOW_MIN, 1.7);
+    const max = Math.min(SNOW_MAX, min + rand(0.4, 0.9));
     // room is reserved for the largest size, so pulsing never leaves the zone or overlaps
     const half = SNOW_HALF * max;
     const x = rand(W * 0.25 + half, W * 0.75 - half);
@@ -350,7 +360,7 @@ function spawnSnowman(instant = false) {
       x, min, max, size: min, hp: 2,
       phase: rand(0, Math.PI * 2),
       speed: Math.PI * 2 / rand(4, 9),      // one grow-and-shrink cycle takes 4 to 9 s
-      life: rand(7, 16),                    // seconds before it starts to disappear
+      life: rand(10, 20),                    // seconds before it starts to disappear
       grow: instant ? 1 : 0,                // visibility 0..1
     };
     pulse(s, 0);
@@ -372,9 +382,9 @@ function updateSnowmen(dt) {
   }
   game.snowmen = game.snowmen.filter(s => s.life > 0 || s.grow > 0);
   game.spawnTimer -= dt;
-  if (game.spawnTimer <= 0 || game.snowmen.length === 0) {
+  if (game.spawnTimer <= 0 || game.snowmen.length < 2) {
     spawnSnowman();
-    game.spawnTimer = rand(1.5, 4.5);
+    game.spawnTimer = rand(0.8, 2.2);
   }
 }
 
@@ -528,7 +538,7 @@ function tryShot(p, angle, power, obstacles) {
 
 /** Picks one of the shots that would hit, or the nearest miss if snowmen block them all. */
 function findShot(p) {
-  const obstacles = game.snowmen.filter(s => s.grow >= 0.5).flatMap(snowmanParts);
+  const obstacles = game.snowmen.filter(s => s.grow >= SNOW_SOLID).flatMap(snowmanHitbox);
   const hits = [];
   let nearest = { angle: 45, power: 0.7, miss: Infinity };
   for (let angle = 25; angle <= 75; angle += 2) {
@@ -659,7 +669,7 @@ function stepBall(b, dt) {
   }
   for (const s of game.snowmen) {
     // a snowman that is barely visible does not block the ball
-    if (s.grow < 0.5 || !snowmanParts(s).some(c => circleHit(b, c))) continue;
+    if (s.grow < SNOW_SOLID || !snowmanHitbox(s).some(c => circleHit(b, c))) continue;
     burst(b.x, b.y, 18);
     shatter(b.x, b.y, 10);
     s.hp--;
