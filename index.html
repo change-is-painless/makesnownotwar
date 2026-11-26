@@ -1,0 +1,1683 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Make snow, not war</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9ccff; }
+  body { font-family: "Comic Sans MS", "Chalkboard SE", "Comic Neue", ui-rounded, sans-serif; color: #5a4462; }
+  canvas { display: block; touch-action: none; user-select: none; }
+  #game { width: 100%; height: 100%; cursor: grab; }
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(190, 170, 240, .45); padding: 16px;
+  }
+  .overlay[hidden] { display: none; }
+  .panel {
+    background: linear-gradient(#ffffff, #fff0f6); border: 5px solid #ffb3c9; border-radius: 34px;
+    padding: 22px 28px; max-width: 460px; width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box;
+    text-align: center; box-shadow: 0 12px 0 rgba(150, 110, 190, .25), 0 24px 60px rgba(110, 80, 160, .35);
+  }
+  h1 { margin: 0 0 4px; font-size: 32px; color: #ff5f8a; text-shadow: 0 3px 0 #ffe1ea; }
+  h2 { margin: 0 0 6px; font-size: 22px; color: #3f8fe0; }
+  .subtitle { margin: 0 0 8px; color: #8a6fd0; font-size: 14px; }
+  p { margin: 8px 0; line-height: 1.45; }
+  button {
+    font: inherit; font-weight: bold; font-size: 17px; border: 0; border-radius: 999px;
+    padding: 11px 20px; margin: 8px 4px 0; cursor: pointer; background: #ff7f9f; color: #fff;
+    box-shadow: 0 4px 0 #d9486a; transition: transform .12s;
+  }
+  button:hover { transform: translateY(-2px) scale(1.03); }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #d9486a; }
+  button.alt { background: #7cc2ff; box-shadow: 0 4px 0 #3a86d1; }
+  button:disabled { opacity: .5; cursor: default; transform: none; }
+  button.small { font-size: 14px; padding: 8px 12px; }
+  button.link { background: none; box-shadow: none; color: #3f8fe0; font-size: 13px; padding: 4px; margin: 2px; }
+  button.link[hidden] { display: none; }
+  #mute { position: fixed; right: 10px; bottom: 12px; margin: 0; padding: 6px 14px; font-size: 13px; background: #b79bf2; box-shadow: 0 3px 0 #8a6fd0; }
+  .avatars { display: flex; gap: 12px; margin: 12px 0 4px; }
+  .avatar { flex: 1; }
+  .thumbs { display: flex; justify-content: center; gap: 6px; }
+  .thumbs figure { margin: 0; font-size: 11px; }
+  .thumbs canvas { width: 48px; height: 48px; border-radius: 50%; background: #efe8ff; border: 3px solid #ffffff; box-shadow: 0 0 0 2px #c3aaff; }
+  .keys { font-size: 14px; margin: 10px 0 2px; }
+  .keys table { margin: 4px auto; border-spacing: 12px 3px; }
+  kbd { background: #fff; border: 2px solid #c3aaff; border-bottom-width: 4px; border-radius: 8px; padding: 0 6px; font-family: inherit; }
+  #viewfinder { width: min(260px, 100%, 36vh); aspect-ratio: 1; margin: 6px auto; border-radius: 28px; background: #6d5c8c; cursor: move; }
+  .zoom { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
+  input[type=range] { accent-color: #ff7f9f; }
+  .shots { display: flex; justify-content: center; gap: 18px; margin-top: 8px; }
+  .shots figure { margin: 0; font-size: 13px; cursor: pointer; }
+  .shots canvas { width: 56px; height: 56px; border-radius: 50%; background: #efe8ff; border: 4px solid #e4dcf5; }
+  .shots figure.active canvas { border-color: #ff7f9f; }
+  .shots figure.active { font-weight: bold; }
+  .group { margin: 10px 0 -2px; font-size: 13px; color: #8a6fd0; font-weight: bold; }
+  #menu .panel { max-width: 560px; padding: 16px 24px 16px; }
+  #menu p { margin: 3px 0; font-size: 13.5px; }
+  #menu .avatars { margin: 4px 0 0; }
+  #menu button:not(.link) { margin-top: 5px; padding-top: 6px; padding-bottom: 6px; }
+  #menu .keys { margin: 6px 0 0; font-size: 12.5px; }
+  #menu .keys table { border-spacing: 12px 0; margin: 2px auto; }
+  #rotate {
+    display: none; position: fixed; top: 12%; left: 16px; right: 16px; text-align: center;
+    color: #5a4462; font-size: 18px; font-weight: bold; pointer-events: none;
+  }
+  @media (orientation: portrait) { #rotate { display: block; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="rotate">↻ Otoč zariadenie na šírku</div>
+
+<div class="overlay" id="menu">
+  <div class="panel">
+    <h1>❄ Make snow, not war ❄</h1>
+    <div class="subtitle">Najmilšia guľovačka na svete 💕</div>
+    <p>Potiahni prstom alebo myšou <b>po svojej časti obrazovky</b>, natiahni prak a pusti.</p>
+    <p>Pozor na vietor a snehuliakov. Kto trafí kamaráta guľou <b>5-krát</b>, vyhráva.</p>
+    <div class="group">Fotky hráčov – po zásahu sa na 1,5 s zobrazí grimasa</div>
+    <div class="avatars">
+      <div class="avatar" data-player="0">
+        <div class="thumbs"><figure><canvas width="96" height="96"></canvas><figcaption>Normál</figcaption></figure><figure><canvas width="96" height="96"></canvas><figcaption>Grimasa</figcaption></figure></div>
+        <button class="alt small" data-photo="0">📷 Odfotiť červeného</button><br>
+        <button class="link" data-clear="0" hidden>Zmazať fotky</button>
+      </div>
+      <div class="avatar" data-player="1">
+        <div class="thumbs"><figure><canvas width="96" height="96"></canvas><figcaption>Normál</figcaption></figure><figure><canvas width="96" height="96"></canvas><figcaption>Grimasa</figcaption></figure></div>
+        <button class="alt small" data-photo="1">📷 Odfotiť modrého</button><br>
+        <button class="link" data-clear="1" hidden>Zmazať fotky</button>
+      </div>
+    </div>
+    <div class="keys" id="menuKeys" hidden>
+      <b>Pomoc: ovládanie klávesami</b>
+      <table>
+        <tr><th></th><th>Červený</th><th>Modrý</th></tr>
+        <tr><td>Uhol</td><td><kbd>W</kbd> <kbd>S</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd></td></tr>
+        <tr><td>Sila</td><td><kbd>A</kbd> <kbd>D</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+        <tr><td>Hod</td><td><kbd>Medzerník</kbd></td><td><kbd>Enter</kbd></td></tr>
+      </table>
+      <small>Krátke stlačenie = jemný krok, podržanie = plynulá zmena.<br><kbd>H</kbd> skryje alebo zobrazí pomoc počas hry.</small>
+    </div>
+    <div class="group">1 hráč – proti počítaču</div>
+    <button data-cpu="easy">Ľahký</button>
+    <button data-cpu="medium">Stredný</button>
+    <button data-cpu="hard">Ťažký</button>
+    <div class="group">2 hráči</div>
+    <button class="alt" data-mode="turns">Hrať na ťahy</button>
+    <button class="alt" data-mode="realtime">Obaja naraz</button>
+  </div>
+</div>
+
+<div class="overlay" id="end" hidden>
+  <div class="panel">
+    <h1 id="winner"></h1>
+    <p id="score"></p>
+    <button id="again">Ešte raz!</button>
+    <button class="alt" id="toMenu">Menu</button>
+  </div>
+</div>
+
+<div class="overlay" id="camera" hidden>
+  <div class="panel">
+    <h2 id="camTitle"></h2>
+    <p id="camHint"></p>
+    <canvas id="viewfinder" width="480" height="480"></canvas>
+    <label class="zoom">Priblíženie <input type="range" id="zoom" min="1" max="3" step="0.05" value="1.3"></label>
+    <div class="shots">
+      <figure data-shot="normal"><canvas width="96" height="96"></canvas><figcaption>Normál</figcaption></figure>
+      <figure data-shot="grimace"><canvas width="96" height="96"></canvas><figcaption>Grimasa</figcaption></figure>
+    </div>
+    <button id="snap">Odfotiť</button>
+    <button class="alt" id="upload">Nahrať obrázok</button>
+    <button class="alt" id="camDone">Zavrieť</button>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+</div>
+
+<button id="mute">Zvuk: zap.</button>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const H = 900;                 // logical height; width follows the window aspect ratio
+const GROUND = 780;
+const GRAVITY = 900;
+const MAX_PULL = 220;          // slingshot stretch for full power
+const MIN_PULL = 25;           // shorter pulls are cancelled
+const MAX_SPEED = 1600;
+const WIND_ACCEL = 28;         // acceleration per unit of wind strength
+const MAX_WIND = 10;
+const WIND_PERIOD = [4, 9];    // the wind changes after a random number of seconds
+// aiming error of the computer: degrees and share of power
+const CPU_LEVELS = {
+  easy: { angle: 10, power: 0.15 },
+  medium: { angle: 5, power: 0.07 },
+  hard: { angle: 1.5, power: 0.022 },
+};
+const CPU = 1;                 // the computer plays the blue soldier
+const BALL_R = 13;
+const HITS_TO_WIN = 5;
+const MAX_SNOWMEN = 5;
+const SNOW_MIN = 0.6, SNOW_MAX = 2.0;   // limits of a snowman's scale
+const SNOW_HALF = 72;          // half width incl. arms at scale 1
+const SNOW_FADE = 0.8;         // seconds to appear or disappear
+const RELOAD = 1.3;            // seconds, "both at once" mode
+const HEAD_R = 36;
+const HEAD_Y = GROUND - 158;
+const HURT_TIME = 1.5;         // how long the grimace photo is shown after a hit
+const MIN_ANGLE = -10, MAX_ANGLE = 85;
+const MIN_POWER = 0.12;
+// keyboard is offered only where the main pointer is not a finger
+const HAS_KEYBOARD = !window.matchMedia("(pointer: coarse)").matches;
+const KEYS = {
+  KeyW: [0, "angle", 1], KeyS: [0, "angle", -1], KeyD: [0, "power", 1], KeyA: [0, "power", -1],
+  Space: [0, "fire"],
+  ArrowUp: [1, "angle", 1], ArrowDown: [1, "angle", -1], ArrowRight: [1, "power", 1], ArrowLeft: [1, "power", -1],
+  Enter: [1, "fire"], NumpadEnter: [1, "fire"],
+};
+const COLORS = ["#e0453a", "#2f7be0"];
+const NAMES = ["Červený", "Modrý"];
+
+let W = 1600, scale = 1, offX = 0, offY = 0, dpr = 1;
+
+const game = {
+  state: "menu",               // menu | playing | over
+  mode: "turns",               // turns | realtime
+  players: [],
+  balls: [],
+  snowmen: [],
+  particles: [],
+  texts: [],
+  decals: [],                  // splashes of ice on the ground
+  drift: 0,                    // distance the wind has carried clouds and flakes
+  frost: { side: 0, time: 0 }, // glow on the screen after a hit
+  drags: new Map(),            // pointerId -> {player, sx, sy, x, y}
+  wind: 0,
+  shownWind: 0,
+  turn: 0,
+  turnDelay: 0,
+  windTimer: 0,
+  clock: 0,                    // length of the current match in seconds
+  cpu: null,                   // null for two players, otherwise {level, plan}
+  spawnTimer: 0,
+  endTimer: 0,
+  shake: 0,
+  time: 0,
+  held: new Map(),             // key code -> seconds held
+  showHelp: true,
+};
+
+// kept in memory only, nothing is stored or sent anywhere
+const photos = [{ normal: null, grimace: null }, { normal: null, grimace: null }];
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- sound ---------- */
+let audio = null, muted = false;
+function beep(freq, dur, type = "sine", vol = 0.15, slide = 0) {
+  if (muted || !audio) return;
+  const t = audio.currentTime;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t);
+  o.stop(t + dur);
+}
+
+/* ---------- layout ---------- */
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const cw = window.innerWidth, ch = window.innerHeight;
+  if (!cw || !ch) return;      // hidden or not yet laid out
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  const oldW = W;
+  W = clamp(H * cw / ch, 1200, 2100);
+  scale = Math.min(cw / W, ch / H);
+  offX = (cw - W * scale) / 2;
+  offY = (ch - H * scale) / 2;
+  const k = W / oldW;
+  // keep snowmen inside the middle zone and apart after the width changes
+  const kept = [];
+  for (const s of game.snowmen) {
+    const half = SNOW_HALF * s.max;
+    s.x = clamp(s.x * k, W * 0.25 + half, W * 0.75 - half);
+    if (!kept.some(o => Math.abs(o.x - s.x) < half + SNOW_HALF * o.max)) kept.push(s);
+  }
+  game.snowmen = kept;
+  for (const b of game.balls) b.x *= k;
+  for (const d of game.decals) d.x *= k;
+  placePlayers();
+  buildScenery();
+}
+
+function placePlayers() {
+  if (!game.players.length) return;
+  game.players[0].x = W * 0.09;
+  game.players[1].x = W * 0.91;
+}
+
+function toWorld(e) {
+  return { x: (e.clientX - offX) / scale, y: (e.clientY - offY) / scale };
+}
+
+/* ---------- setup ---------- */
+function newPlayer(i) {
+  return {
+    index: i, dir: i === 0 ? 1 : -1, x: 0, hits: 0, reload: 0, hurt: 0,
+    key: { angle: 45, power: 0.65, active: false },
+    frost: [],
+  };
+}
+
+function reset(mode, level = null) {
+  game.mode = mode;
+  game.cpu = level ? { level, plan: null } : null;
+  game.clock = 0;
+  game.players = [newPlayer(0), newPlayer(1)];
+  placePlayers();
+  game.balls = [];
+  game.snowmen = [];
+  game.particles = [];
+  game.texts = [];
+  game.decals = [];
+  game.frost.time = 0;
+  game.drags.clear();
+  game.held.clear();
+  // against the computer the human always starts
+  game.turn = level || Math.random() < 0.5 ? 0 : 1;
+  game.turnDelay = 0;
+  game.windTimer = rand(...WIND_PERIOD);
+  game.spawnTimer = 3;
+  game.endTimer = 0;
+  newWind();
+  game.shownWind = game.wind;
+  for (let i = 0; i < 3; i++) spawnSnowman(true);
+}
+
+function startGame(mode, level = null) {
+  try { audio = audio || new AudioContext(); audio.resume(); } catch (e) { audio = null; }
+  reset(mode, level);
+  game.state = "playing";
+  document.getElementById("menu").hidden = true;
+  document.getElementById("end").hidden = true;
+}
+
+function newWind() {
+  // one decimal place, either direction; always noticeably different from before
+  let wind;
+  do wind = Math.round(rand(-MAX_WIND, MAX_WIND) * 10) / 10;
+  while (Math.abs(wind - game.wind) < 1.5);
+  game.wind = wind;
+}
+
+const isComputer = p => !!game.cpu && p.index === CPU;
+const playerName = i => game.cpu && i === CPU ? "Počítač" : NAMES[i];
+const formatTime = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/* ---------- snowmen (only in the middle half of the screen) ---------- */
+function snowmanParts(s) {
+  const k = s.size * s.grow;
+  const parts = [
+    { x: s.x, y: GROUND - 42 * k, r: 46 * k },
+    { x: s.x, y: GROUND - 108 * k, r: 33 * k },
+  ];
+  if (s.hp > 1) parts.push({ x: s.x, y: GROUND - 156 * k, r: 23 * k });
+  return parts;
+}
+
+function spawnSnowman(instant = false) {
+  if (game.snowmen.length >= MAX_SNOWMEN) return;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const min = rand(SNOW_MIN, 1.1);
+    const max = Math.min(SNOW_MAX, min + rand(0.3, 0.9));
+    // room is reserved for the largest size, so pulsing never leaves the zone or overlaps
+    const half = SNOW_HALF * max;
+    const x = rand(W * 0.25 + half, W * 0.75 - half);
+    if (game.snowmen.some(s => Math.abs(s.x - x) < half + SNOW_HALF * s.max)) continue;
+    const top = GROUND - 210 * max;
+    if (game.balls.some(b => Math.abs(b.x - x) < half + 60 && b.y > top - 60)) continue;
+    const s = {
+      x, min, max, size: min, hp: 2,
+      phase: rand(0, Math.PI * 2),
+      speed: Math.PI * 2 / rand(4, 9),      // one grow-and-shrink cycle takes 4 to 9 s
+      life: rand(7, 16),                    // seconds before it starts to disappear
+      grow: instant ? 1 : 0,                // visibility 0..1
+    };
+    pulse(s, 0);
+    game.snowmen.push(s);
+    return;
+  }
+}
+
+function pulse(s, dt) {
+  s.phase += s.speed * dt;
+  s.size = s.min + (s.max - s.min) * (0.5 - 0.5 * Math.cos(s.phase));
+}
+
+function updateSnowmen(dt) {
+  for (const s of game.snowmen) {
+    pulse(s, dt);
+    s.life -= dt;
+    s.grow = clamp(s.grow + (s.life > 0 ? dt : -dt) / SNOW_FADE, 0, 1);
+  }
+  game.snowmen = game.snowmen.filter(s => s.life > 0 || s.grow > 0);
+  game.spawnTimer -= dt;
+  if (game.spawnTimer <= 0 || game.snowmen.length === 0) {
+    spawnSnowman();
+    game.spawnTimer = rand(1.5, 4.5);
+  }
+}
+
+/* ---------- shooting ---------- */
+function slingOrigin(p) {
+  return { x: p.x + p.dir * 48, y: GROUND - 118 };
+}
+
+function aimFrom(drag) {
+  let dx = drag.sx - drag.x, dy = drag.sy - drag.y;
+  const len = Math.hypot(dx, dy);
+  const pull = Math.min(len, MAX_PULL);
+  if (len > 0) { dx *= pull / len; dy *= pull / len; }
+  const k = MAX_SPEED / MAX_PULL;
+  return { dx, dy, pull, vx: dx * k, vy: dy * k };
+}
+
+function keyAim(p) {
+  const pull = p.key.power * MAX_PULL, a = p.key.angle * Math.PI / 180;
+  const dx = p.dir * Math.cos(a) * pull, dy = -Math.sin(a) * pull;
+  const k = MAX_SPEED / MAX_PULL;
+  return { dx, dy, pull, vx: dx * k, vy: dy * k };
+}
+
+const isDragging = p => [...game.drags.values()].some(d => d.player === p.index);
+
+/** Aim currently shown for a player: a drag wins over the keyboard. */
+function currentAim(p) {
+  const drag = [...game.drags.values()].find(d => d.player === p.index);
+  if (drag) return aimFrom(drag);
+  if (isComputer(p)) return game.cpu.plan && game.cpu.plan.shown;
+  if (game.state !== "playing" || !p.key.active) return null;
+  return game.mode === "realtime" || canShoot(p) ? keyAim(p) : null;
+}
+
+function canShoot(p) {
+  if (game.state !== "playing" || game.endTimer > 0) return false;
+  if (game.mode === "turns") {
+    return p.index === game.turn && game.balls.length === 0 && game.turnDelay <= 0;
+  }
+  return p.reload <= 0;
+}
+
+function shoot(p, aim) {
+  const o = slingOrigin(p);
+  game.balls.push({ x: o.x, y: o.y, vx: aim.vx, vy: aim.vy, owner: p.index, trail: [] });
+  if (game.mode === "realtime") p.reload = RELOAD;
+  beep(330, 0.22, "sine", 0.18, 520);
+}
+
+canvas.addEventListener("pointerdown", e => {
+  if (game.state !== "playing") return;
+  const pos = toWorld(e);
+  let i = -1;
+  if (pos.x < W * 0.25) i = 0;
+  else if (pos.x > W * 0.75) i = 1;
+  if (i < 0) return;
+  const p = game.players[i];
+  if (isComputer(p) || !canShoot(p)) return;
+  if (isDragging(p)) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
+  p.key.active = false;
+  game.drags.set(e.pointerId, { player: i, sx: pos.x, sy: pos.y, x: pos.x, y: pos.y });
+  e.preventDefault();
+});
+
+canvas.addEventListener("pointermove", e => {
+  const d = game.drags.get(e.pointerId);
+  if (!d) return;
+  Object.assign(d, toWorld(e));
+});
+
+canvas.addEventListener("pointerup", e => {
+  const d = game.drags.get(e.pointerId);
+  if (!d) return;
+  game.drags.delete(e.pointerId);
+  Object.assign(d, toWorld(e));
+  const p = game.players[d.player];
+  const aim = aimFrom(d);
+  if (aim.pull >= MIN_PULL && canShoot(p)) shoot(p, aim);
+});
+
+canvas.addEventListener("pointercancel", e => game.drags.delete(e.pointerId));
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+/* ---------- keyboard ---------- */
+// when taking turns, either set of keys controls whoever is on the move
+const keyPlayer = i => game.players[game.mode === "turns" ? game.turn : i];
+
+function nudge(p, what, amount) {
+  if (what === "angle") p.key.angle = clamp(p.key.angle + amount, MIN_ANGLE, MAX_ANGLE);
+  else p.key.power = clamp(p.key.power + amount / 100, MIN_POWER, 1);
+  p.key.active = true;
+}
+
+window.addEventListener("keydown", e => {
+  if (!HAS_KEYBOARD || game.state !== "playing" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "KeyH") {
+    if (!e.repeat) game.showHelp = !game.showHelp;
+    return;
+  }
+  const map = KEYS[e.code];
+  if (!map) return;
+  e.preventDefault();
+  if (document.activeElement) document.activeElement.blur();
+  if (e.repeat) return;
+  const [i, what, sign] = map;
+  const p = keyPlayer(i);
+  if (isComputer(p)) return;
+  if (what !== "fire") {
+    game.held.set(e.code, 0);
+    nudge(p, what, sign);
+  } else if (canShoot(p) && !isDragging(p)) {
+    p.key.active = true;
+    shoot(p, keyAim(p));
+  }
+});
+window.addEventListener("keyup", e => game.held.delete(e.code));
+window.addEventListener("blur", () => game.held.clear());
+
+/** A tap moves by one step; holding the key keeps adjusting. */
+function applyHeldKeys(dt) {
+  for (const [code, time] of game.held) {
+    game.held.set(code, time + dt);
+    if (time < 0.25) continue;
+    const [i, what, sign] = KEYS[code];
+    const p = keyPlayer(i);
+    if (!isComputer(p)) nudge(p, what, sign * 40 * dt);
+  }
+}
+
+/* ---------- computer opponent ---------- */
+/** Flies a virtual ball; reports a hit, or how close it came to the target. */
+function tryShot(p, angle, power, obstacles) {
+  const aim = keyAim({ dir: p.dir, key: { angle, power } });
+  const o = slingOrigin(p), target = game.players[1 - p.index], parts = playerParts(target);
+  const b = { x: o.x, y: o.y, vx: aim.vx, vy: aim.vy };
+  const dt = 1 / 120;
+  let miss = Infinity;
+  while (b.y <= GROUND - BALL_R && b.x > -150 && b.x < W + 150) {
+    b.vx += game.wind * WIND_ACCEL * dt;
+    b.vy += GRAVITY * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (parts.some(c => circleHit(b, c))) return { hit: true, miss: 0 };
+    miss = Math.min(miss, Math.hypot(b.x - parts[1].x, b.y - parts[1].y));
+    if (obstacles.some(c => circleHit(b, c))) break;
+  }
+  return { hit: false, miss };
+}
+
+/** Picks one of the shots that would hit, or the nearest miss if snowmen block them all. */
+function findShot(p) {
+  const obstacles = game.snowmen.filter(s => s.grow >= 0.5).flatMap(snowmanParts);
+  const hits = [];
+  let nearest = { angle: 45, power: 0.7, miss: Infinity };
+  for (let angle = 25; angle <= 75; angle += 2) {
+    for (let power = 0.35; power <= 1.001; power += 0.01) {
+      const result = tryShot(p, angle, power, obstacles);
+      if (result.hit) hits.push({ angle, power });
+      else if (result.miss < nearest.miss) nearest = { angle, power, miss: result.miss };
+    }
+  }
+  return hits.length ? hits[Math.floor(rand(0, hits.length))] : nearest;
+}
+
+function planShot(p) {
+  const error = CPU_LEVELS[game.cpu.level], shot = findShot(p);
+  return {
+    time: 0, wind: game.wind, shown: null,
+    offAngle: rand(-error.angle, error.angle), offPower: rand(-error.power, error.power),
+    angle: shot.angle, power: shot.power,
+  };
+}
+
+const plannedAim = (p, plan, share = 1) => keyAim({
+  dir: p.dir,
+  key: {
+    angle: clamp(plan.angle + plan.offAngle, MIN_ANGLE, MAX_ANGLE),
+    power: clamp(plan.power + plan.offPower, MIN_POWER, 1) * share,
+  },
+});
+
+/** The computer thinks for a moment, draws the slingshot and fires. */
+function updateComputer(dt) {
+  if (!game.cpu) return;
+  const p = game.players[CPU];
+  if (!canShoot(p)) { game.cpu.plan = null; return; }
+  const plan = game.cpu.plan || (game.cpu.plan = planShot(p));
+  plan.time += dt;
+  if (plan.time < 0.5) return;
+  plan.shown = plannedAim(p, plan, Math.min(1, (plan.time - 0.5) / 0.9));
+  if (plan.time < 1.7) return;
+  // the wind may have turned while aiming
+  if (plan.wind !== game.wind) Object.assign(plan, findShot(p));
+  game.cpu.plan = null;
+  shoot(p, plannedAim(p, plan));
+}
+
+/* ---------- simulation ---------- */
+function burst(x, y, n, color = "#ffffff") {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(60, 420);
+    game.particles.push({
+      x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120,
+      r: rand(2, 7), life: rand(0.4, 1), color,
+    });
+  }
+}
+
+/** Confetti that flies on along the shot and stays lying on the ground for a while. */
+function shatter(x, y, n, vx = 0, vy = 0) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(80, 520);
+    game.particles.push({
+      x, y, shard: true,
+      vx: Math.cos(a) * v + vx * rand(0, 0.35),
+      vy: Math.sin(a) * v + vy * rand(0, 0.2) - 180,
+      r: rand(3, 9), rot: rand(0, 6.3), spin: rand(-14, 14),
+      life: rand(1.2, 2.6), color: CANDY[Math.floor(rand(0, CANDY.length))],
+    });
+  }
+  if (game.particles.length > 600) game.particles.splice(0, game.particles.length - 600);
+}
+
+function iceSplash(x, size) {
+  const points = Array.from({ length: 18 }, (_, i) => {
+    const a = i / 18 * Math.PI * 2, r = size * (i % 2 ? rand(0.3, 0.6) : rand(0.7, 1.3));
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+  game.decals.push({ x, y: GROUND + rand(8, 22), points, life: 14 });
+  if (game.decals.length > 24) game.decals.shift();
+}
+
+const circleHit = (b, c) => (b.x - c.x) ** 2 + (b.y - c.y) ** 2 < (c.r + BALL_R) ** 2;
+
+function playerParts(p) {
+  return [
+    { x: p.x, y: HEAD_Y, r: HEAD_R },
+    { x: p.x, y: GROUND - 95, r: 36 },
+    { x: p.x, y: GROUND - 40, r: 34 },
+  ];
+}
+
+function registerHit(shooterIndex, target) {
+  const shooter = game.players[shooterIndex];
+  shooter.hits++;
+  target.hurt = HURT_TIME;
+  game.shake = 0.25;
+  game.frost = { side: target.index, time: 1.6 };
+  for (let i = 0; i < 2; i++) {
+    const side = rand(-1, 1) < 0 ? -1 : 1;
+    target.frost.push({
+      x: side * rand(12, 30), y: rand(-108, -30),
+      angle: (side > 0 ? 0 : Math.PI) + rand(-0.6, 0.6), len: rand(18, 32),
+    });
+  }
+  iceSplash(target.x + rand(-40, 40), rand(60, 90));
+  iceSplash(target.x - target.dir * rand(40, 100), rand(25, 45));
+  game.texts.push({ x: target.x, y: GROUND - 235, text: "Bác! 💕", life: 1.4, color: "#e04668" });
+  [784, 988, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.18, "sine", 0.16, 120), i * 80));
+  if (shooter.hits >= HITS_TO_WIN) {
+    game.endTimer = HURT_TIME + 0.1;
+    game.winner = shooterIndex;
+    game.drags.clear();
+  }
+}
+
+/** Advances one ball; returns false once it is spent. */
+function stepBall(b, dt) {
+  b.vx += game.wind * WIND_ACCEL * dt;
+  b.vy += GRAVITY * dt;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+
+  const target = game.players[1 - b.owner];
+  if (playerParts(target).some(c => circleHit(b, c))) {
+    shatter(b.x, b.y, 34, b.vx, b.vy);
+    burst(b.x, b.y, 22, "#ffffff");
+    if (game.endTimer <= 0) registerHit(b.owner, target);
+    return false;
+  }
+  for (const s of game.snowmen) {
+    // a snowman that is barely visible does not block the ball
+    if (s.grow < 0.5 || !snowmanParts(s).some(c => circleHit(b, c))) continue;
+    burst(b.x, b.y, 18);
+    shatter(b.x, b.y, 10);
+    s.hp--;
+    if (s.hp <= 0) {
+      burst(s.x, GROUND - 70 * s.size, 55);
+      shatter(s.x, GROUND - 90 * s.size, 22);
+      game.snowmen.splice(game.snowmen.indexOf(s), 1);
+    }
+    beep(480, 0.2, "sine", 0.16, -300);
+    return false;
+  }
+  if (b.y > GROUND - BALL_R) {
+    burst(b.x, GROUND - 4, 12);
+    shatter(b.x, GROUND - 8, 6);
+    iceSplash(b.x, rand(22, 36));
+    beep(210, 0.14, "sine", 0.14, -110);
+    return false;
+  }
+  // leaving through the top is fine, gravity brings the ball back
+  return b.x > -150 && b.x < W + 150;
+}
+
+function update(dt) {
+  game.time += dt;
+  game.shownWind += (game.wind - game.shownWind) * Math.min(1, dt * 5);
+  game.shake = Math.max(0, game.shake - dt);
+  for (const p of game.players) p.hurt = Math.max(0, p.hurt - dt);
+
+  for (const q of game.particles) {
+    q.life -= dt;
+    if (q.settled) continue;
+    q.vy += GRAVITY * 0.7 * dt;
+    q.vx += game.wind * 8 * dt;
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    if (!q.shard) continue;
+    q.rot += q.spin * dt;
+    if (q.y > GROUND - 2 && q.vy > 0) {
+      q.settled = true;
+      q.y = GROUND + rand(-2, 14);
+      q.life = rand(3, 7);
+    }
+  }
+  game.particles = game.particles.filter(q => q.life > 0 && (q.shard || q.y < GROUND + 10));
+  for (const d of game.decals) d.life -= dt;
+  game.decals = game.decals.filter(d => d.life > 0);
+  game.frost.time = Math.max(0, game.frost.time - dt);
+
+  game.drift += (game.shownWind * 7 + 6) * dt;
+
+  if (game.state !== "playing") return;
+
+  for (const p of game.players) {
+    p.reload = Math.max(0, p.reload - dt);
+  }
+  applyHeldKeys(dt);
+  updateSnowmen(dt);
+
+  const hadBalls = game.balls.length > 0;
+  const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+  for (let i = 0; i < steps; i++) {
+    game.balls = game.balls.filter(b => stepBall(b, dt / steps));
+  }
+  for (const b of game.balls) {
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 14) b.trail.shift();
+  }
+
+  if (game.endTimer > 0) {
+    game.endTimer -= dt;
+    if (game.endTimer <= 0) finish();
+    return;
+  }
+
+  game.clock += dt;
+  game.windTimer -= dt;
+  if (game.windTimer <= 0) {
+    newWind();
+    game.windTimer = rand(...WIND_PERIOD);
+  }
+
+  if (game.mode === "turns") {
+    updateComputer(dt);
+    if (hadBalls && game.balls.length === 0) game.turnDelay = 1;
+    if (game.turnDelay > 0) {
+      game.turnDelay -= dt;
+      if (game.turnDelay <= 0) game.turn = 1 - game.turn;
+    }
+  }
+}
+
+function finish() {
+  game.state = "over";
+  game.balls = [];
+  const [a, b] = game.players;
+  document.getElementById("winner").textContent = !game.cpu ? `🎉 ${playerName(game.winner)} vyhráva!`
+    : game.winner === CPU ? "Počítač vyhráva! 🤖" : "🎉 Vyhral si! 🎉";
+  document.getElementById("winner").style.color = LIGHT[game.winner];
+  document.getElementById("score").textContent = `Zásahy ${a.hits} : ${b.hits}  ·  Čas ${formatTime(game.clock)}`;
+  document.getElementById("end").hidden = false;
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.25, "triangle", 0.18), i * 130));
+}
+
+/* ---------- drawing ---------- */
+const FONT = '"Comic Sans MS", "Chalkboard SE", "Comic Neue", ui-rounded, sans-serif';
+const LIGHT = ["#e04668", "#2f7fd6"];          // team colours for text
+const COAT = ["#ff7f96", "#6cb8ff"];
+const TRIM = ["#d9486a", "#3a86d1"];
+const CANDY = ["#ff8fab", "#ffd166", "#9ee6cf", "#c3aaff", "#8ecdf7"];
+const INK = "#5a4462";                         // soft plum instead of black
+const TAU = Math.PI * 2;
+
+const flakes = Array.from({ length: 90 }, () => ({
+  x: Math.random(), y: Math.random(), r: rand(2, 5), v: rand(0.025, 0.065),
+}));
+
+function circle(x, y, r, fill) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function oval(x, y, rx, ry, fill, stroke, width = 3) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+}
+
+function line(x1, y1, x2, y2, color, width) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.stroke();
+}
+
+/** A limb with a soft outline around it. */
+function limb(x1, y1, x2, y2, color, width) {
+  line(x1, y1, x2, y2, INK, width + 5);
+  line(x1, y1, x2, y2, color, width);
+}
+
+function arc(x, y, r, from, to, color, width) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, from, to);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.stroke();
+}
+
+function heart(x, y, r, fill, stroke, c = ctx) {
+  c.beginPath();
+  c.moveTo(x, y + r * 0.95);
+  c.bezierCurveTo(x - r * 1.5, y, x - r * 0.85, y - r * 1.25, x, y - r * 0.4);
+  c.bezierCurveTo(x + r * 0.85, y - r * 1.25, x + r * 1.5, y, x, y + r * 0.95);
+  c.fillStyle = fill;
+  c.fill();
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(1.5, r * 0.16); c.lineJoin = "round"; c.stroke(); }
+}
+
+function star(x, y, r, rot, fill) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = rot + i / 10 * TAU, rad = i % 2 ? r * 0.5 : r;
+    ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function glow(x, y, r, color, alpha) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${color},${alpha})`);
+  g.addColorStop(1, `rgba(${color},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/** Big glossy eye; closes into a happy or squeezed arc. */
+function eye(x, y, r, closed) {
+  if (closed) {
+    line(x - r, y - r * 0.6, x + r * 0.5, y, INK, r * 0.55);
+    line(x - r, y + r * 0.6, x + r * 0.5, y, INK, r * 0.55);
+    return;
+  }
+  if ((game.time + x * 0.013) % 4.2 < 0.12) {   // blink
+    line(x - r, y, x + r, y, INK, r * 0.5);
+    return;
+  }
+  circle(x, y, r, INK);
+  circle(x - r * 0.3, y - r * 0.35, r * 0.4, "#ffffff");
+  circle(x + r * 0.35, y + r * 0.35, r * 0.18, "#ffffff");
+}
+
+/* ----- scenery: drawn once per window size into an offscreen canvas ----- */
+let scenery = null;
+
+/** Repeatable random numbers, so the village stays the same after a resize. */
+function seeded(seed) {
+  return (a = 0, b = 1) => {
+    seed = (seed * 16807) % 2147483647;
+    return a + (seed / 2147483647) * (b - a);
+  };
+}
+
+function buildScenery() {
+  scenery = document.createElement("canvas");
+  scenery.width = canvas.width;
+  scenery.height = canvas.height;
+  const c = scenery.getContext("2d");
+  c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  const left = -offX / scale - 30, right = W - left;
+  const bottom = (canvas.height / dpr - offY) / scale + 30;
+  const r = seeded(2412);
+  const dot = (x, y, rad, color) => {
+    c.beginPath();
+    c.arc(x, y, rad, 0, TAU);
+    c.fillStyle = color;
+    c.fill();
+  };
+  const shape = (points, color) => {
+    c.beginPath();
+    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = 12;
+    c.lineJoin = "round";
+    c.stroke();
+  };
+  const hills = (base, amp, freq, top, low) => {
+    const g = c.createLinearGradient(0, base - amp, 0, GROUND);
+    g.addColorStop(0, top);
+    g.addColorStop(1, low);
+    c.beginPath();
+    c.moveTo(left, GROUND + 5);
+    for (let x = left; x <= right + 20; x += 20) {
+      c.lineTo(x, base + Math.sin(x * freq) * amp + Math.sin(x * freq * 2.3) * amp * 0.3);
+    }
+    c.lineTo(right + 20, GROUND + 5);
+    c.fillStyle = g;
+    c.fill();
+  };
+  const tree = (x, y, h) => {
+    c.fillStyle = "#b98a72";
+    c.fillRect(x - 5, y - 14, 10, 18);
+    for (let i = 0; i < 3; i++) {
+      const w = h * (0.34 - i * 0.07), base = y - 10 - i * h * 0.24;
+      shape([[x - w, base], [x, base - h * 0.36], [x + w, base]], ["#7fcfb4", "#93dcc2", "#a9e7d0"][i]);
+      dot(x - w * 0.6, base - 2, 5, "#ffffff");
+      dot(x + w * 0.2, base - 1, 6, "#ffffff");
+      dot(x + r(-w, w) * 0.5, base - r(6, 18), 4, CANDY[Math.floor(r(0, CANDY.length))]);
+    }
+    dot(x, y - 12 - h * 0.86, 6, "#ffd166");
+  };
+
+  hills(610, 55, 0.0049, "#e6dcff", "#f6eeff");
+  for (let x = left + 40; x < right; x += r(120, 260)) tree(x, 672 + r(-10, 14), r(50, 80));
+  hills(690, 32, 0.0083, "#ffffff", "#eaf4ff");
+
+  // gingerbread-like cottages
+  for (const [f, wall, roof] of [[0.19, "#ffd3de", "#ff8fab"], [0.45, "#fff0c2", "#c3aaff"], [0.75, "#d3efff", "#ff9f80"]]) {
+    const x = W * f, y = 722;
+    c.fillStyle = "#c99a86";
+    c.fillRect(x + 22, y - 98, 15, 34);
+    c.fillStyle = wall;
+    c.beginPath();
+    c.roundRect(x - 48, y - 62, 96, 66, 10);
+    c.fill();
+    shape([[x - 60, y - 58], [x, y - 106], [x + 60, y - 58]], roof);
+    shape([[x - 28, y - 84], [x, y - 106], [x + 28, y - 84], [x + 14, y - 80], [x, y - 88], [x - 14, y - 80]], "#ffffff");
+    for (const dx of [-32, 12]) {
+      c.fillStyle = "#ffe08a";
+      c.beginPath();
+      c.roundRect(x + dx, y - 46, 20, 20, 6);
+      c.fill();
+      c.fillStyle = "#ffffff";
+      c.fillRect(x + dx + 9, y - 46, 2.5, 20);
+      c.fillRect(x + dx, y - 37, 20, 2.5);
+    }
+    c.fillStyle = "#b98a72";
+    c.beginPath();
+    c.roundRect(x - 9, y - 28, 18, 32, [9, 9, 0, 0]);
+    c.fill();
+    heart(x, y - 62, 7, "#ff6f91", null, c);
+  }
+  for (const f of [0.015, 0.27, 0.36, 0.58, 0.66, 0.86, 0.99]) tree(W * f + r(-20, 20), 750, r(80, 125));
+
+  // candy fence
+  for (let x = left; x < right; x += 46) {
+    c.fillStyle = "#f1c9b4";
+    c.beginPath();
+    c.roundRect(x, 752, 13, 34, 7);
+    c.fill();
+    dot(x + 6.5, 752, 8, "#ffffff");
+  }
+
+  // soft snowy ground
+  const ground = c.createLinearGradient(0, GROUND, 0, bottom);
+  ground.addColorStop(0, "#ffffff");
+  ground.addColorStop(1, "#d5dcff");
+  c.fillStyle = ground;
+  c.fillRect(left, GROUND, right - left, bottom - GROUND);
+  for (let x = left; x < right; x += 30) dot(x + r(-5, 5), GROUND + 6, r(14, 23), "#ffffff");
+  for (let i = 0; i < (right - left) / 14; i++) {
+    dot(r(left, right), r(GROUND + 22, bottom), r(1.5, 4), r() > 0.5 ? "rgba(190,200,255,.6)" : "rgba(255,190,215,.6)");
+  }
+
+  // little snow forts behind both players
+  for (const [x, dir] of [[W * 0.09, 1], [W * 0.91, -1]]) {
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 3 - (row >> 1); i++) {
+        const bx = x - dir * (62 + i * 46 + (row % 2) * 20), by = GROUND - 12 - row * 24;
+        c.beginPath();
+        c.roundRect(bx - 25, by - 14, 50, 28, 13);
+        c.fillStyle = row % 2 ? "#f2f7ff" : "#e3edff";
+        c.fill();
+        c.strokeStyle = "#b8c8ee";
+        c.lineWidth = 3;
+        c.stroke();
+      }
+    }
+    heart(x - dir * 90, GROUND - 40, 11, "#ff8fab", "#d9486a", c);
+  }
+}
+
+function cloud(x, y, s) {
+  for (const [dx, dy, r] of [[-50, 8, 28], [-18, -8, 40], [24, -2, 34], [54, 10, 24], [4, 14, 36]]) {
+    circle(x + dx * s, y + dy * s, r * s, "#ffffff");
+  }
+}
+
+function drawSky(left, top, right, bottom) {
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+  sky.addColorStop(0, "#a9d5ff");
+  sky.addColorStop(0.55, "#d9ccff");
+  sky.addColorStop(1, "#ffd9e4");
+  ctx.fillStyle = sky;
+  ctx.fillRect(left, top, right - left, bottom - top);
+
+  // pale rainbow
+  ["#ff9db5", "#ffc79a", "#ffeaa0", "#b6eec4", "#a8d8ff", "#cdb8ff"].forEach((color, i) => {
+    ctx.globalAlpha = 0.35;
+    arc(W * 0.5, GROUND + 60, 560 - i * 20, Math.PI, TAU, color, 20);
+    ctx.globalAlpha = 1;
+  });
+
+  // smiling sun
+  const sx = W * 0.77, sy = 190;
+  glow(sx, sy, 150, "255,240,170", 0.7);
+  for (let i = 0; i < 10; i++) {
+    const a = game.time * 0.15 + i / 10 * TAU;
+    line(sx + Math.cos(a) * 60, sy + Math.sin(a) * 60, sx + Math.cos(a) * 76, sy + Math.sin(a) * 76, "#ffd45e", 8);
+  }
+  circle(sx, sy, 50, "#ffe27a");
+  for (const side of [-1, 1]) {
+    arc(sx + side * 17, sy - 6, 8, Math.PI * 1.1, Math.PI * 1.9, INK, 4);
+    oval(sx + side * 29, sy + 11, 9, 6, "rgba(255,120,150,.6)");
+  }
+  arc(sx, sy + 7, 14, 0.15 * Math.PI, 0.85 * Math.PI, INK, 4);
+
+  // clouds drifting with the wind
+  const span = right - left + 300;
+  for (const [f, y, s] of [[0.08, 245, 1], [0.4, 275, 0.7], [0.62, 330, 0.9], [0.9, 215, 0.6]]) {
+    const x = left - 150 + (((f * span + game.drift) % span) + span) % span;
+    cloud(x, y + Math.sin(game.time * 0.5 + f * 9) * 5, s);
+  }
+}
+
+function drawWeather(left, top, right) {
+  const span = right - left, height = GROUND - top;
+  const wrap = v => ((v % 1) + 1) % 1;
+  flakes.forEach((f, i) => {
+    const x = left + wrap(f.x + game.drift * 0.0006 * (f.r / 3)) * span + Math.sin(game.time + i) * 8;
+    const y = top + wrap(f.y + game.time * f.v) * height;
+    if (i % 15 === 0) heart(x, y, f.r + 2, "rgba(255,150,180,.8)");
+    else circle(x, y, f.r, "rgba(255,255,255,.9)");
+  });
+}
+
+function drawZones() {
+  ctx.save();
+  ctx.setLineDash([1, 24]);
+  line(W * 0.25, 220, W * 0.25, GROUND, "rgba(255,255,255,.8)", 8);
+  line(W * 0.75, 220, W * 0.75, GROUND, "rgba(255,255,255,.8)", 8);
+  ctx.restore();
+  if (game.state !== "playing") return;
+  for (const p of game.players) {
+    if (!canShoot(p)) continue;
+    // bouncing heart above whoever may throw
+    heart(p.x, GROUND - 285 + Math.sin(game.time * 5) * 7, 16, COAT[p.index], "#ffffff");
+  }
+}
+
+/* ----- characters ----- */
+function drawSnowman(s) {
+  const parts = snowmanParts(s);
+  const k = s.size * s.grow;
+  const scarf = CANDY[Math.floor(s.max * 97) % CANDY.length];
+  ctx.save();
+  ctx.globalAlpha = s.grow;
+  oval(s.x, GROUND + 4, 58 * k, 9 * k, "rgba(120,130,200,.25)");
+
+  const base = parts[0], body = parts[1];
+  const at = (o, x, y) => [o.x + x * k, o.y + y * k];
+
+  // twig arms with mittens
+  for (const [side, lift] of [[-1, 28], [1, 22]]) {
+    line(...at(body, side * 28, 0), ...at(body, side * 58, -lift), "#a8735c", 6 * k);
+    circle(...at(body, side * 61, -lift - 3), 9 * k, scarf);
+  }
+  for (const p of parts) {
+    const g = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.35, p.r * 0.1, p.x, p.y, p.r);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.7, "#f6f9ff");
+    g.addColorStop(1, "#cbdcfb");
+    oval(p.x, p.y, p.r, p.r, g, "#8fa3d6", 3);
+  }
+  for (const y of [-14, 8]) heart(...at(base, 0, y), 8 * k, "#ff8fab", "#d9486a");
+
+  const face = s.hp > 1 ? parts[2] : body;
+  const surprised = s.hp <= 1;
+  for (const side of [-1, 1]) {
+    eye(...at(face, side * 8.5, -4), (surprised ? 6.5 : 5) * k, false);
+    oval(...at(face, side * 15, 6), 5.5 * k, 3.5 * k, "rgba(255,120,150,.55)");
+  }
+  // little carrot nose
+  line(...at(face, 0, 3), ...at(face, 11, 5), "#ff9a4d", 6 * k);
+  if (surprised) oval(...at(face, 0, 14), 4 * k, 5 * k, INK);
+  else arc(...at(face, 0, 8), 7 * k, 0.15 * Math.PI, 0.85 * Math.PI, INK, 2.5 * k);
+
+  if (surprised) {
+    // lost the head: a tiny tuft stays behind
+    for (const a of [-2.2, -1.57, -0.9]) {
+      line(...at(body, 0, -31), ...at(body, Math.cos(a) * 14, -31 + Math.sin(a) * 14), "#a8735c", 3 * k);
+    }
+  } else {
+    const h = parts[2];
+    // scarf
+    line(...at(h, -20, 19), ...at(h, 20, 19), scarf, 9 * k);
+    line(...at(h, 13, 20), ...at(h, 24, 40), scarf, 9 * k);
+    // knitted hat
+    ctx.beginPath();
+    ctx.ellipse(h.x, h.y - 13 * k, 22 * k, 20 * k, 0, Math.PI, TAU);
+    ctx.fillStyle = scarf;
+    ctx.fill();
+    line(...at(h, -22, -13), ...at(h, 22, -13), "#ffffff", 7 * k);
+    circle(...at(h, 0, -35), 8 * k, "#ffffff");
+  }
+  ctx.restore();
+}
+
+function drawPlayer(p) {
+  const aim = currentAim(p);
+  const coat = COAT[p.index], trim = TRIM[p.index];
+  const { x, dir } = p;
+  const hop = p.hurt > 0 ? -Math.abs(Math.sin(p.hurt * 14)) * 12 * Math.min(1, p.hurt) : 0;
+
+  oval(x, GROUND + 4, 52, 9, "rgba(120,130,200,.25)");
+  ctx.save();
+  ctx.translate(0, hop);
+
+  // stubby legs and boots
+  for (const side of [-1, 1]) {
+    limb(x + side * 15, GROUND - 48, x + side * 17, GROUND - 18, "#8d7fb8", 19);
+    oval(x + side * 18 + dir * 6, GROUND - 9 , 20, 12, "#a97c6b", INK);
+  }
+  // round puffy coat
+  limb(x, GROUND - 100, x, GROUND - 62, coat, 66);
+  line(x - 20, GROUND - 112, x - 22, GROUND - 78, "rgba(255,255,255,.45)", 8);
+  for (const dy of [-96, -74, -52]) circle(x + dir * 6, GROUND + dy, 5, "#ffffff");
+  heart(x - dir * 14, GROUND - 88, 9, "#ffffff", trim);
+  line(x - 27, GROUND - 40, x + 27, GROUND - 40, "#ffffff", 12);
+
+  // candy cane slingshot
+  const o = slingOrigin(p);
+  const pouch = aim
+    ? { x: o.x - aim.dx * 0.45, y: o.y - aim.dy * 0.45 }
+    : { x: o.x, y: o.y + 4 };
+  const fork = [[o.x, o.y + 48, o.x, o.y + 20], [o.x, o.y + 20, o.x - 17, o.y - 6], [o.x, o.y + 20, o.x + 17, o.y - 6]];
+  for (const f of fork) line(...f, INK, 13);
+  for (const f of fork) line(...f, "#ffffff", 8);
+  ctx.save();
+  ctx.setLineDash([5, 9]);
+  for (const f of fork) line(...f, "#ff6f91", 8);
+  ctx.restore();
+  for (const side of [-1, 1]) {
+    circle(o.x + side * 17, o.y - 8, 6, "#ffd166");
+    line(o.x + side * 17, o.y - 6, pouch.x, pouch.y, "#c3748f", 4);
+  }
+  // front arm and mitten
+  limb(x + dir * 14, GROUND - 100, o.x - dir * 4, o.y + 32, coat, 16);
+  circle(o.x, o.y + 33, 13, INK);
+  circle(o.x, o.y + 33, 10.5, trim);
+  if (canShoot(p)) drawSnowball(pouch.x, pouch.y, p.index, 0);
+
+  drawSnowOnCoat(p);
+  drawHead(p);
+  if (aim) {
+    limb(x - dir * 8, GROUND - 100, pouch.x, pouch.y, coat, 14);
+    circle(pouch.x, pouch.y, 12, INK);
+    circle(pouch.x, pouch.y, 9.5, trim);
+  }
+  ctx.restore();
+}
+
+function drawHead(p) {
+  const shots = photos[p.index];
+  const photo = p.hurt > 0 ? shots.grimace || shots.normal : shots.normal;
+  const { x, dir } = p;
+  const coat = COAT[p.index], trim = TRIM[p.index];
+  if (photo) {
+    ctx.drawImage(photo, x - HEAD_R, HEAD_Y - HEAD_R, HEAD_R * 2, HEAD_R * 2);
+    arc(x, HEAD_Y, HEAD_R + 2, 0, TAU, "#ffffff", 5);
+    arc(x, HEAD_Y, HEAD_R + 5, 0, TAU, coat, 3);
+  } else {
+    oval(x, HEAD_Y, HEAD_R, HEAD_R, "#ffdcc2", INK);
+    const hurt = p.hurt > 0;
+    eye(x + dir * 2, HEAD_Y - 1, 6.5, hurt);
+    eye(x + dir * 22, HEAD_Y - 1, 6.5, hurt);
+    oval(x - dir * 9, HEAD_Y + 13, 8, 5, "rgba(255,110,140,.55)");
+    oval(x + dir * 28, HEAD_Y + 12, 6, 5, "rgba(255,110,140,.55)");
+    if (hurt) oval(x + dir * 13, HEAD_Y + 19, 6, 8, "#a8455f", INK, 2);
+    else arc(x + dir * 12, HEAD_Y + 11, 9, 0.15 * Math.PI, 0.85 * Math.PI, INK, 3.5);
+  }
+  // fluffy scarf
+  limb(x - 22, HEAD_Y + 35, x + 22, HEAD_Y + 35, trim, 11);
+  limb(x - dir * 20, HEAD_Y + 38, x - dir * 36, HEAD_Y + 54 + Math.sin(game.time * 3) * 3, trim, 9);
+
+  // knitted beanie, high enough to keep a photographed face visible
+  const brim = HEAD_Y - 22;
+  ctx.beginPath();
+  ctx.ellipse(x, brim, HEAD_R + 2, 29, 0, Math.PI, TAU);
+  ctx.fillStyle = coat;
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  heart(x, brim - 15, 8, "#ffffff");
+  limb(x - HEAD_R, brim, x + HEAD_R, brim, "#ffffff", 11);
+  const bob = Math.sin(game.time * 4 + p.index) * 2;
+  oval(x + bob, brim - 35, 13, 13, "#ffffff", INK, 2.5);
+
+  // snow heaps up on the hat with every hit taken
+  const taken = game.players[1 - p.index].hits;
+  for (let i = 0; i < Math.min(taken, 5); i++) {
+    circle(x + [-24, 22, -10, 32, -33][i], brim - [19, 21, 27, 8, 6][i], 9, "#eef5ff");
+  }
+}
+
+/** Soft blobs of snow left on the coat, a few more after every hit. */
+function drawSnowOnCoat(p) {
+  for (const f of p.frost) {
+    const x = p.x + f.x, y = GROUND + f.y, r = f.len * 0.34;
+    for (const [dx, dy, k] of [[0, 0, 1], [r * 0.8, r * 0.3, 0.65], [-r * 0.7, r * 0.45, 0.55], [r * 0.1, r * 0.9, 0.4]]) {
+      circle(x + dx, y + dy, r * k, "#f4f9ff");
+    }
+    circle(x - r * 0.3, y - r * 0.3, r * 0.3, "#ffffff");
+  }
+}
+
+/* ----- projectiles and effects ----- */
+function drawSnowball(x, y, owner, spin) {
+  oval(x, y, BALL_R + 1, BALL_R + 1, "#ffffff", TRIM[owner], 3);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(spin);
+  circle(-4.5, -2, 2.2, INK);
+  circle(4.5, -2, 2.2, INK);
+  arc(0, 1, 4.5, 0.15 * Math.PI, 0.85 * Math.PI, INK, 1.8);
+  oval(-8, 3, 2.8, 1.8, "rgba(255,110,140,.7)");
+  oval(8, 3, 2.8, 1.8, "rgba(255,110,140,.7)");
+  ctx.restore();
+}
+
+function drawEffects() {
+  for (const d of game.decals) {
+    ctx.save();
+    ctx.globalAlpha = clamp(d.life / 3, 0, 1);
+    ctx.translate(d.x, d.y);
+    ctx.scale(1, 0.22);
+    for (const [px, py] of d.points) circle(px * 0.7, py * 0.7, 14, "#cfe0ff");
+    circle(0, 0, 22, "#e6f0ff");
+    ctx.restore();
+  }
+  for (const q of game.particles) {
+    ctx.globalAlpha = clamp(q.life * 2, 0, 1);
+    if (q.shard) {
+      // confetti of hearts, stars and fluff
+      const kind = CANDY.indexOf(q.color) % 3, r = q.r * 1.15;
+      if (kind === 0) heart(q.x, q.y, r, q.color, "#ffffff");
+      else if (kind === 1) star(q.x, q.y, r * 1.3, q.rot, q.color);
+      else circle(q.x, q.y, r * 0.8, q.color);
+    } else {
+      circle(q.x, q.y, q.r * 1.2, q.color);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A pink glow and rising hearts on the side of the player who was just hit. */
+function drawHitGlow(left, top, right, bottom) {
+  const f = game.frost;
+  if (f.time <= 0) return;
+  const a = Math.min(1, f.time), edge = f.side === 0 ? left : right, into = f.side === 0 ? 1 : -1;
+  const g = ctx.createLinearGradient(edge, 0, edge + into * 380, 0);
+  g.addColorStop(0, `rgba(255,170,200,${0.5 * a})`);
+  g.addColorStop(1, "rgba(255,170,200,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(Math.min(edge, edge + into * 380), top, 380, bottom - top);
+  ctx.globalAlpha = a;
+  const x = game.players[f.side].x, age = 1.6 - f.time;
+  for (let i = 0; i < 6; i++) {
+    heart(x + (i - 2.5) * 34 + Math.sin(age * 5 + i) * 10, GROUND - 190 - age * (90 + (i % 3) * 45), 9 + (i % 3) * 4,
+      CANDY[0], "#ffffff");
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawAim() {
+  for (const d of game.drags.values()) {
+    const aim = aimFrom(d);
+    const color = aim.pull >= MIN_PULL ? COAT[d.player] : "#b9b0c4";
+    line(d.sx, d.sy, d.sx - aim.dx, d.sy - aim.dy, "rgba(255,255,255,.9)", 7);
+    circle(d.sx, d.sy, 10, "#ffffff");
+    heart(d.sx - aim.dx, d.sy - aim.dy, 18, color, "#ffffff");
+  }
+  for (const p of game.players) {
+    const aim = currentAim(p);
+    // the computer's flight path stays hidden
+    if (!aim || aim.pull < MIN_PULL || isComputer(p)) continue;
+    // short preview of the flight path; wind is deliberately left out
+    const o = slingOrigin(p);
+    for (let i = 1; i <= 9; i++) {
+      const t = i * 0.035;
+      oval(o.x + aim.vx * t, o.y + aim.vy * t + 0.5 * GRAVITY * t * t, 7 - i * 0.45, 7 - i * 0.45, "#ffffff", TRIM[p.index], 2);
+    }
+    const angle = Math.round(Math.atan2(-aim.dy, aim.dx * p.dir) * 180 / Math.PI);
+    text(`${angle}°  ·  ${Math.round(aim.pull / MAX_PULL * 100)} %`, o.x, GROUND - 252, 25, LIGHT[p.index]);
+  }
+}
+
+/* ----- interface ----- */
+function text(str, x, y, size, color) {
+  ctx.font = `bold ${size}px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = size * 0.22;
+  ctx.strokeText(str, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+/** Soft white bubble. */
+function panel(x, y, w, h, accent = "#c3aaff") {
+  ctx.beginPath();
+  ctx.roundRect(x, y + 5, w, h, 26);
+  ctx.fillStyle = "rgba(110,90,160,.2)";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 26);
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+}
+
+function drawWind() {
+  const cx = W / 2, w = game.shownWind;
+  panel(cx - 175, 18, 350, 130);
+  text("Vietor", cx, 43, 24, INK);
+
+  // a row of puffs fills up from the centre toward the side the wind blows to
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < MAX_WIND; i++) {
+      const on = Math.sign(w) === side && Math.abs(w) > i + 0.15;
+      const color = !on ? "#e9e3f6" : i < 3 ? "#7fd9b4" : i < 7 ? "#ffc352" : "#ff7f96";
+      circle(cx + side * (16 + i * 14), 83, on ? 5 + i * 0.45 : 4, color);
+    }
+  }
+  heart(cx, 84, 10, "#c3aaff", "#ffffff");
+  const strength = Math.abs(game.wind);
+  const label = strength === 0 ? "bezvetrie" : game.wind > 0 ? `${strength.toFixed(1)}  →` : `←  ${strength.toFixed(1)}`;
+  text(label, cx, 122, 26, INK);
+
+  // match clock
+  panel(cx - 75, 160, 150, 46, "#ffc352");
+  text(formatTime(game.clock), cx, 184, 28, INK);
+}
+
+function drawHud() {
+  for (const p of game.players) {
+    const x = p.index === 0 ? 20 : W - 320;
+    panel(x, 18, 300, 108, COAT[p.index]);
+    text(playerName(p.index), x + 150, 47, 27, LIGHT[p.index]);
+    // one heart for every hit scored
+    for (let i = 0; i < HITS_TO_WIN; i++) {
+      const on = i < p.hits;
+      heart(x + 62 + i * 44, 89, 17, on ? COAT[p.index] : "#eee9f5", on ? TRIM[p.index] : "#cfc6de");
+      if (on) circle(x + 56 + i * 44, 82, 3.5, "#ffffff");
+    }
+    if (game.mode === "realtime" && p.reload > 0) {
+      ctx.beginPath();
+      ctx.roundRect(x + 20, 136, 260 * (1 - p.reload / RELOAD) + 8, 10, 5);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+    }
+  }
+  if (game.state === "playing" && game.mode === "turns" && canShoot(game.players[game.turn])) {
+    const x = game.turn === 0 ? W * 0.125 : W * 0.875;
+    const hint = isComputer(game.players[game.turn]) ? "Počítač mieri…" : "Si na rade!";
+    text(hint, x, GROUND + 42, 28, LIGHT[game.turn]);
+  }
+}
+
+function drawKeyHelp() {
+  if (!HAS_KEYBOARD || game.state !== "playing") return;
+  const cx = W / 2;
+  if (!game.showHelp) {
+    text("H – zobraziť pomoc ku klávesám", cx, GROUND + 55, 21, INK);
+    return;
+  }
+  panel(cx - 295, GROUND + 8, 590, 106);
+  const rows = [
+    [LIGHT[0], "Červený:  W / S uhol  ·  A / D sila  ·  Medzerník hod"],
+    [LIGHT[1], "Modrý:  ↑ / ↓ uhol  ·  ← / → sila  ·  Enter hod"],
+  ];
+  rows.forEach(([color, str], i) => text(str, cx, GROUND + 32 + i * 29, 19, color));
+  const note = game.mode === "turns" ? "Na ťahy fungujú obe sady  ·  H – skryť" : "H – skryť pomoc";
+  text(note, cx, GROUND + 92, 16, INK);
+}
+
+function draw() {
+  const cw = canvas.width / dpr, ch = canvas.height / dpr;
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  const left = -offX / scale, top = -offY / scale;
+  const right = left + cw / scale, bottom = top + ch / scale;
+
+  ctx.save();
+  if (game.shake > 0) ctx.translate(Math.sin(game.time * 45) * game.shake * 14, 0);
+  drawSky(left - 30, top - 30, right + 30, bottom + 30);
+  if (scenery) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(scenery, 0, 0);
+    ctx.restore();
+  }
+  drawZones();
+  game.snowmen.forEach(drawSnowman);
+  game.players.forEach(drawPlayer);
+
+  for (const b of game.balls) {
+    b.trail.forEach((t, i) => circle(t.x, t.y, BALL_R * i / b.trail.length * 0.8, `rgba(255,255,255,${0.75 * i / b.trail.length})`));
+    drawSnowball(b.x, b.y, b.owner, Math.sin(b.x * 0.025) * 0.6);
+    // marker for balls flying above the screen
+    if (b.y < top) heart(b.x, top + 20, 12, COAT[b.owner], "#ffffff");
+  }
+  drawEffects();
+  drawWeather(left, top, right);
+  drawAim();
+  ctx.restore();
+
+  drawHitGlow(left, top, right, bottom);
+  drawHud();
+  drawWind();
+  drawKeyHelp();
+  for (const t of game.texts) text(t.text, t.x, t.y, 52, t.color);
+}
+
+/* ---------- player photos ---------- */
+const finder = document.getElementById("viewfinder");
+const fctx = finder.getContext("2d");
+const zoom = document.getElementById("zoom");
+const video = document.createElement("video");
+video.muted = true;
+video.playsInline = true;
+const CROP = 0.84;             // diameter of the circle relative to the viewfinder
+
+const cam = {
+  open: false, player: 0, shot: "normal",
+  stream: null, image: null,   // image = uploaded file, replaces the live camera
+  session: 0, frame: 0, panX: 0, panY: 0, drag: null,
+};
+
+function source() {
+  if (cam.image) return { el: cam.image, w: cam.image.naturalWidth, h: cam.image.naturalHeight };
+  if (cam.stream && video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight };
+  return null;
+}
+
+/** Draws the zoomed and shifted source so that it covers the circle in a square of the given size. */
+function paintSource(c, size) {
+  const src = source();
+  const k = size / Math.min(src.w, src.h) * Number(zoom.value);
+  const w = src.w * k, h = src.h * k;
+  const maxX = (w - size * CROP) / 2 / size, maxY = (h - size * CROP) / 2 / size;
+  cam.panX = clamp(cam.panX, -maxX, maxX);
+  cam.panY = clamp(cam.panY, -maxY, maxY);
+  c.save();
+  c.translate(size / 2 + cam.panX * size, size / 2 + cam.panY * size);
+  if (!cam.image) c.scale(-1, 1);   // selfie view behaves like a mirror
+  c.drawImage(src.el, -w / 2, -h / 2, w, h);
+  c.restore();
+}
+
+function renderFinder() {
+  if (!cam.open) return;
+  const n = finder.width;
+  fctx.clearRect(0, 0, n, n);
+  const ready = !!source();
+  if (ready) {
+    paintSource(fctx, n);
+    fctx.beginPath();
+    fctx.rect(0, 0, n, n);
+    fctx.arc(n / 2, n / 2, n * CROP / 2, 0, Math.PI * 2, true);
+    fctx.fillStyle = "rgba(8,18,38,.65)";
+    fctx.fill();
+    fctx.beginPath();
+    fctx.arc(n / 2, n / 2, n * CROP / 2, 0, Math.PI * 2);
+    fctx.strokeStyle = COLORS[cam.player];
+    fctx.lineWidth = 6;
+    fctx.stroke();
+  }
+  document.getElementById("snap").disabled = !ready;
+  cam.frame = requestAnimationFrame(renderFinder);
+}
+
+/** Cuts the circle out of the current view into a small canvas. */
+function cutPhoto() {
+  const size = 256;
+  const out = document.createElement("canvas");
+  out.width = out.height = size;
+  const c = out.getContext("2d");
+  c.beginPath();
+  c.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  c.clip();
+  const full = size / CROP;
+  c.translate((size - full) / 2, (size - full) / 2);
+  paintSource(c, full);
+  return out;
+}
+
+function showThumb(el, photo) {
+  const c = el.getContext("2d");
+  c.clearRect(0, 0, el.width, el.height);
+  if (photo) c.drawImage(photo, 0, 0, el.width, el.height);
+}
+
+function refreshPhotos() {
+  document.querySelectorAll(".avatar").forEach(el => {
+    const shots = photos[el.dataset.player];
+    const [a, b] = el.querySelectorAll("canvas");
+    showThumb(a, shots.normal);
+    showThumb(b, shots.grimace);
+    el.querySelector("[data-clear]").hidden = !shots.normal && !shots.grimace;
+  });
+  const shots = photos[cam.player];
+  document.querySelectorAll(".shots figure").forEach(fig => {
+    showThumb(fig.querySelector("canvas"), shots[fig.dataset.shot]);
+    fig.classList.toggle("active", fig.dataset.shot === cam.shot);
+  });
+  document.getElementById("camDone").textContent = shots.normal && shots.grimace ? "Hotovo ✓" : "Zavrieť";
+}
+
+function setHint(message) {
+  const what = cam.shot === "normal" ? "Normálny výraz 🙂" : "Grimasa 🤪";
+  document.getElementById("camHint").textContent =
+    message || `${what} – umiestni tvár do kruhu (potiahnutím ju posunieš).`;
+}
+
+function stopCamera() {
+  cam.session++;               // invalidates a camera request that is still pending
+  if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+  cam.stream = null;
+  video.srcObject = null;
+}
+
+async function startCamera() {
+  stopCamera();
+  const session = cam.session;
+  try {
+    setHint("Zapínam kameru… ak sa prehliadač opýta, povoľ ju.");
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    if (session !== cam.session) { stream.getTracks().forEach(t => t.stop()); return; }
+    cam.stream = stream;
+    video.srcObject = stream;
+    await video.play();
+    if (session === cam.session && !cam.image) setHint();
+  } catch (e) {
+    if (session === cam.session && !cam.image) {
+      setHint("Kamera nie je dostupná. Povoľ ju v prehliadači, alebo nahraj obrázok.");
+    }
+  }
+}
+
+function openCamera(player) {
+  Object.assign(cam, { open: true, player, shot: "normal", image: null, panX: 0, panY: 0, drag: null });
+  zoom.value = 1.3;
+  document.getElementById("camTitle").textContent = `${NAMES[player]} hráč`;
+  document.getElementById("camera").hidden = false;
+  refreshPhotos();
+  startCamera();
+  renderFinder();
+}
+
+function closeCamera() {
+  cam.open = false;
+  cam.image = null;
+  cancelAnimationFrame(cam.frame);
+  stopCamera();
+  document.getElementById("camera").hidden = true;
+}
+
+document.getElementById("snap").addEventListener("click", () => {
+  if (!source()) return;
+  const shots = photos[cam.player];
+  shots[cam.shot] = cutPhoto();
+  beep(900, 0.08, "square", 0.08);
+  if (!shots.grimace) cam.shot = "grimace";
+  else if (!shots.normal) cam.shot = "normal";
+  const done = shots.normal && shots.grimace;
+  setHint(done ? "Obe fotky sú hotové. Klikni na náhľad, ak chceš niektorú zopakovať." : "");
+  // an uploaded picture is used once, then the live camera comes back
+  if (cam.image) {
+    cam.image = null;
+    cam.panX = cam.panY = 0;
+  }
+  refreshPhotos();
+});
+
+document.querySelectorAll(".shots figure").forEach(fig => fig.addEventListener("click", () => {
+  cam.shot = fig.dataset.shot;
+  setHint();
+  refreshPhotos();
+}));
+
+document.getElementById("upload").addEventListener("click", () => document.getElementById("file").click());
+document.getElementById("file").addEventListener("change", e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    if (!cam.open) return;
+    cam.image = img;
+    cam.panX = cam.panY = 0;
+    setHint("Posuň a priblíž obrázok, potom stlač Odfotiť.");
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); setHint("Tento obrázok sa nepodarilo otvoriť."); };
+  img.src = url;
+});
+
+finder.addEventListener("pointerdown", e => {
+  cam.drag = { x: e.clientX, y: e.clientY };
+  try { finder.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
+});
+finder.addEventListener("pointermove", e => {
+  if (!cam.drag) return;
+  const size = finder.getBoundingClientRect().width;
+  cam.panX += (e.clientX - cam.drag.x) / size;
+  cam.panY += (e.clientY - cam.drag.y) / size;
+  cam.drag = { x: e.clientX, y: e.clientY };
+});
+finder.addEventListener("pointerup", () => cam.drag = null);
+finder.addEventListener("pointercancel", () => cam.drag = null);
+
+document.getElementById("camDone").addEventListener("click", closeCamera);
+window.addEventListener("keydown", e => { if (e.code === "Escape" && cam.open) closeCamera(); });
+document.querySelectorAll("[data-photo]").forEach(btn =>
+  btn.addEventListener("click", () => openCamera(Number(btn.dataset.photo))));
+document.querySelectorAll("[data-clear]").forEach(btn => btn.addEventListener("click", () => {
+  photos[btn.dataset.clear] = { normal: null, grimace: null };
+  refreshPhotos();
+}));
+document.getElementById("menuKeys").hidden = !HAS_KEYBOARD;
+
+/* ---------- loop & UI ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, 0.05);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+document.querySelectorAll("[data-mode]").forEach(btn =>
+  btn.addEventListener("click", () => startGame(btn.dataset.mode)));
+document.querySelectorAll("[data-cpu]").forEach(btn =>
+  btn.addEventListener("click", () => startGame("turns", btn.dataset.cpu)));
+document.getElementById("again").addEventListener("click", () => startGame(game.mode, game.cpu && game.cpu.level));
+document.getElementById("toMenu").addEventListener("click", () => {
+  game.state = "menu";
+  document.getElementById("end").hidden = true;
+  document.getElementById("menu").hidden = false;
+});
+document.getElementById("mute").addEventListener("click", e => {
+  muted = !muted;
+  e.target.textContent = muted ? "Zvuk: vyp." : "Zvuk: zap.";
+});
+window.addEventListener("resize", resize);
+
+resize();
+reset("turns");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
